@@ -192,16 +192,16 @@ make -C firmware route-hil
 About a minute; plays about fourteen seconds of band-limited noise at −20
 dBFS RMS in two-second plays. Tests that `AUDIO_MGR_OP_ALL` is the six `PK`
 registers in order, that silence written into `L_PK0` and `R_PK0` zeroes
-channels 0 and 1, that silence written into each of the four other slots
-zeroes channels 2 to 5, and that the chip's reference, (12, 0), routed to
+channels 0 and 1, that with packing reading off silence written into each of
+the four other slots zeroes no channel, and that the chip's reference, (12, 0), routed to
 channel 1 carries the played signal; four other far-end categories are routed
 the same way and measured. It also tests that (12, 0) routed to channel 0
 carries the played signal while channel 1, the ASR beam, stays live and does
-not, after one play under the found routing captured for comparison. **The command exits non-zero today**, on
-`the_packed_slots_feed_capture_channels_2_to_5` and on that only: none of the
-four slots zeroes any channel, and the tracker entry
-`usb-image-capture-channel-register-map-unknown` holds that reading for the
-maintainer's review. A failure of any other test is a new reading for the
+not, after one play under the found routing captured for comparison. Its last
+bench run failed only on a test that expected the four other slots to zero
+channels 2 to 5; none zeroed any channel, and the test now asserts that
+(`docs/reference/xvf3800-control-protocol.md`, section 9.3). It has not run
+since. A failure of any test is a new reading for the
 owner to review.
 
 ```sh
@@ -216,14 +216,12 @@ Measures the routed reference's delay to each raw microphone against the
 host's copy of what it played; asserts that the host's copy steps in at least
 one play (otherwise the run has no control and is repeated) and that the
 reference holds still. Each run's log and JSON report go under the cargo
-target directory's `tmp/route-measure/`. **The command exited non-zero on
-its last bench run**, on
-`the_routed_reference_holds_still_against_the_microphones` and on that only:
-in one window the reference's delay to one microphone could not be read while
-the host's copy's could, and the tracker entry
-`flex-chip-reference-unread-windows` holds that reading for the maintainer's
-review. A failure of any other test, or on a window more than one frame from
-the run's median, is a new reading for the owner to review.
+target directory's `tmp/route-measure/`. Its last bench run failed
+`the_routed_reference_holds_still_against_the_microphones` on one window in
+which the reference's delay to one microphone could not be read while its
+delay to the others could; the test no longer counts such a window
+(`docs/reference/xvf3800-control-protocol.md`, section 9.5). A failure now is
+a new reading, reported to the owner.
 
 The two measuring tests have not been run on the board since their measuring
 function was split into a half that captures and a half that analyses. The

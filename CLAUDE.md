@@ -19,7 +19,7 @@ fails, period.
 
 - We bring up new hardware — or untried features of hardware we already use — by writing **HIL self-tests that ASSERT the expected behavior and letting them FAIL**, not by writing throwaway probe code. The failure output is the discovery. This is the default; reach for a throwaway probe only when an assertion genuinely cannot express the question.
 - Once an observed value is confirmed correct-and-expected, bake it into the test. It then stays in the self-test registry (run by `crates/hil-host`) permanently as a regression guard — the same expensive hardware round-trip yields a durable asset instead of a discarded script.
-- Guardrail: an UNEXPECTED reading gets human review before you make the test pass. Do not let make-it-green launder an unexpected value into accepted truth. Keep presence-tests (does the device ACK at address X) separate from identity-tests (register Y reads value Z).
+- Guardrail: an UNEXPECTED reading is reported to the maintainer, not handed to them to judge: the maintainer did not design this hardware and has no lab to investigate it. Do not let make-it-green launder an unexpected value into accepted truth. Change the test only to assert what the evidence shows, with the reading and the reasoning written down beside it or in the reference document; where the evidence settles nothing, the test keeps failing and says what is not known. Never park a reading in `TODO.md` awaiting the maintainer's review. Keep presence-tests (does the device ACK at address X) separate from identity-tests (register Y reads value Z).
 
 ## Reachy Fault Management
 

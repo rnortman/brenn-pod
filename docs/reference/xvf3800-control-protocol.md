@@ -398,9 +398,11 @@ leaves behind.
   reroutes them. Turning packing on is a write `xvf-route` refuses and changes
   what every channel carries; it has not been tried.
 
-The hardware test that expected the four packed slots to decide channels 2 to
-5 fails on this reading and is tracked as
-`usb-image-capture-channel-register-map-unknown`.
+A hardware test that expected the four packed slots to decide channels 2 to 5
+failed on this reading. It now asserts the reading: with
+`AUDIO_MGR_OP_PACKED` reading `00 00`, silence written into each of the four
+zeroes no channel (`the_packed_slots_feed_no_capture_channel_with_packing_off`).
+It has not run on the board since the change.
 
 ### 9.4 Which far-end categories carry the played signal
 
@@ -518,11 +520,15 @@ Eleven runs are reported here, all on 2026-11-17: six in an earlier session
 later one (one for each tap and then one of (12, 0) alone). The earlier
 session's runs were made under a test that failed only on a window more than
 one frame from the median, and counted unreadable windows without holding
-them against the run. The later session's were made under the test as it
-ships, which also fails a run on a window in which the reference's delay to a
-microphone cannot be read while the host's copy's delay to that microphone is
-read in that window and in the windows either side of it (an *unexplained
-window*).
+them against the run. The later session's were made under a test that also
+failed a run on a window in which the reference's delay to a microphone
+cannot be read while the host's copy's delay to that microphone is read in
+that window and in the windows either side of it (an *unexplained window*).
+The test as it now ships fails a run on an unexplained window only where the
+reference's delay to every microphone cannot be read in that window: a silent
+reference, or one moved beyond the tracked lags, is lost against all four
+microphones at once, while one read against the others in that window is
+present and in place there.
 
 Every figure in this section was read again from its run's kept log by the
 analysis as it now ships (`make -C firmware route-reread`), and each
@@ -766,14 +772,15 @@ by one frame in two runs, and in one of them, beside (10, 1), (12, 0) read one
 frame differently against every microphone and against that tap for
 thirteen plays of twenty and parts of two more, which plays departed and why
 not known (§9.9). The
-shipped test failed on its run of the later session for one window in which
-the reference's delay to one microphone could not be read while the host's
-copy's could, in a play made in a loud room; that window, like the four of the
-tap runs, is shown in place both against the other microphones and against
-the host's copy, and the reading is tracked as
-`flex-chip-reference-unread-windows`. The earlier session's runs were made
-under a rule that did not count unreadable windows; read again, they hold
-the shipped rule. The register-to-channel map of §9.3 covers channels 0 and 1
+test of the later session failed its run for one window in which the
+reference's delay to one microphone could not be read while the host's
+copy's could, in a play made in a loud room; that window, like the four of
+the tap runs, is shown in place both against the other microphones and
+against the host's copy. **[measured]** Read again by the analysis as it now
+ships, no window of any of the eleven runs is more than one frame from its
+run's median, and none is an unexplained window in which the reference's
+delay to every microphone could not be read, so every run holds the test as
+it now ships. The register-to-channel map of §9.3 covers channels 0 and 1
 of the six.
 
 ### 9.6 Where the slips are

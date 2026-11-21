@@ -57,11 +57,8 @@ and this project aims to adhere to [Semantic Versioning](https://semver.org/spec
   to the microphones within each run, where the host's own copy of what it
   played drifted by tens of frames. Two new hardware tests,
   `make -C firmware route-hil` and `route-measure-hil`, establish the routing
-  and measure it (`route-reread` re-analyses a kept run offline). Known gaps:
-  what decides channels 2 to 5 is not yet known
-  (`usb-image-capture-channel-register-map-unknown`), and one measurement
-  window could not be read (`flex-chip-reference-unread-windows`); each fails
-  one test. Details: `docs/reference/xvf3800-control-protocol.md`, section 9,
+  and measure it (`route-reread` re-analyses a kept run offline). What
+  decides channels 2 to 5 is not known. Details: `docs/reference/xvf3800-control-protocol.md`, section 9,
   and `docs/runbooks/pod-capture.md`.
 - A build outside a git checkout can state its commit in
   `BRENN_POD_BUILD_COMMIT`, and with no checkout around it starts no program;

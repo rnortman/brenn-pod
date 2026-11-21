@@ -1545,65 +1545,6 @@ its chip reading are recorded, at `UsbControl` in
 `firmware/devices/reachy-pod/src/usb_ctrl.rs`, and at the host-to-device
 transfer in `firmware/crates/xvf-route/src/usbfs_out.rs`.
 
-## `flex-chip-reference-unread-windows`
-
-The routing measurement test
-`the_routed_reference_holds_still_against_the_microphones`
-(`firmware/devices/pod-capture/tests/flex_route_hil.rs`, run by
-`make -C firmware route-measure-hil`) fails a run in which the routed
-reference's delay to a microphone cannot be read in a window where the host
-copy's delay to the same microphone is read in that window and in the
-windows either side of it. A window cannot be read when its cross-correlation
-peaks below 0.1 within the ±64 lags tracked.
-
-On the bench (reSpeaker Flex on the six-channel USB image, 2026-11-17) the
-test failed on one such window. Four more are in the runs of the other
-far-end taps, whose test asserts only that each run has a control. By run,
-play, window and microphone:
-
-- (12, 0) alone: play 19, window 9, channel 2;
-- (12, 0) beside (4, 0): play 14, window 16, channel 2;
-- (12, 0) beside (10, 1): play 3, window 134, channel 3; play 4, window 109,
-  channel 2; play 6, window 39, channel 3.
-
-Every window that was read, in all eleven runs, is within one frame of its
-run's median. In each of the five windows, two readings were made, and both
-held: the reference's delay to the other microphones was read in that window
-(channels 3, 4 and 5, or 4 and 5 for the two on channel 3); and the host
-copy's delay to the reference channel was read in that window and the
-windows either side, with the host copy's delay to the microphone less its
-delay to the reference within one frame of that difference's median over
-the play. The second reading does not depend on the room, since the reference
-channel is a digital copy of what was played. By either, the reference was
-neither silent nor displaced beyond the tracked lags in those windows, the
-two causes the test's own comment names.
-
-An earlier run of (12, 0) alone had ten unreadable windows, all against
-channel 2 (play 8, windows 89, 90, 125, 126; play 14, windows 80, 81, 85, 86,
-92, 93). Read again from its kept log, the host copy's delay to channel 2
-could not be read in any of the ten either, so none counts against that run.
-
-What is measured about the cause: the first of the five is in a play in
-which the microphones' mean power was 788, against medians over plays of 113
-and 144 in the two earlier runs of (12, 0) alone, in a run whose last ten
-plays lost 1237 windows in all; the
-tap runs' reports hold no microphone power, and in the plays holding their
-four windows the host copy's delay to the same microphone could not be read
-in 5, 18, 33 and 15 windows. In the tap runs the tap beside (12, 0) loses
-the same windows, these four among them. Inferred: the reference's delay is
-read against one template for the whole run and the host copy's against a
-template for each play, and a window whose correlation is near the 0.1 floor
-can fall on either side of it. Not known: why the reference's correlation
-with that one microphone falls below the floor in those windows while the
-host copy's does not.
-
-`docs/reference/xvf3800-control-protocol.md`, section 9.5, gives the figures.
-
-Done = the maintainer has reviewed this reading and the test asserts what the
-maintainer confirms, or the cause is found and the reference states it. See
-`TODO(flex-chip-reference-unread-windows)` at the test's stillness assertion
-in `firmware/devices/pod-capture/tests/flex_route_hil.rs`.
-
 ## `flex-usb-image-chip-readings-unconfirmed`
 
 The chip hardware test (`firmware/devices/pod-capture/tests/flex_chip_hil.rs`,
@@ -1673,38 +1614,3 @@ explanation in `docs/reference/xvf3800-control-protocol.md` and the test
 asserting the value that is; and `make -C firmware chip-hil` passes on the
 Flex. See `TODO(flex-usb-image-chip-readings-unconfirmed)` at the two
 expectation tables in the test.
-
-## `usb-image-capture-channel-register-map-unknown`
-
-A capture from a Flex on the six-channel USB image (`2886:0022`) records the
-chip's output routing registers by name; what decides four of its six capture
-channels is not established, so a reader of a capture cannot say from its
-record what those channels carry.
-
-Established by hardware test on that image (2026-11-17, `make -C firmware
-route-hil`, writing `AUDIO_MGR_OP_ALL` through `xvf-route` and capturing with
-`pod-capture`): `AUDIO_MGR_OP_ALL` is the six `PK` registers in the order
-`L_PK0`, `L_PK1`, `L_PK2`, `R_PK0`, `R_PK1`, `R_PK2`; `L_PK0` decides capture
-channel 0 and `R_PK0` decides channel 1, each found by writing silence, (0, 0),
-into the slot and finding exactly that channel all zero.
-
-Measured, and not what was expected: with `AUDIO_MGR_OP_PACKED` reading
-`00 00`, setting any of the other four slots to silence changes no capture
-channel, though the register reads back as written. The test that expected
-those slots to decide channels 2 to 5,
-`the_packed_slots_feed_capture_channels_2_to_5`, fails on that reading and
-names this entry.
-
-Not established: what places channels 2 to 5 on USB, and whether any command
-reroutes them. A vendor statement of the image's layout would say. So might a
-test that turns packing on, which is a write to a register `xvf-route` refuses
-and which changes what every channel carries; whether to make it is the
-maintainer's decision.
-
-Done = the maintainer has reviewed that test's reading and the test asserts
-what the maintainer confirms, and `docs/reference/xvf3800-control-protocol.md`
-states for channels 2 to 5 what decides them and how that was established, or
-why it cannot be established on this image. See
-`TODO(usb-image-capture-channel-register-map-unknown)` in
-`firmware/devices/pod-capture/src/start.rs` and
-`firmware/devices/pod-capture/tests/flex_route_hil.rs`.

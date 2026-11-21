@@ -193,9 +193,9 @@ chip-hil:
 # one with the chip's reference on channel 0 and the ASR beam kept on channel 1.
 # About a minute. Needs the Flex attached, its capture and playback devices free
 # and its USB node openable by this account (docs/runbooks/pod-capture.md).
-# Fails on the_packed_slots_feed_capture_channels_2_to_5 until
-# the tracker entry usb-image-capture-channel-register-map-unknown is closed; when a reference
-# is found, that is the only failure expected of this lane. Built optimised: the
+# Its last bench run failed only on a test that expected the four packed slots to
+# decide channels 2 to 5; that test now asserts what the run showed, that they decide
+# none with packing off, and has not run since. Built optimised: the
 # analysis correlates every channel over sixteen thousand lags.
 # NEVER invoked by check/check-host/pre-commit/CI.
 .PHONY: route-hil
@@ -228,11 +228,10 @@ route-measure-names:
 # the device plays. About eight minutes per routing: one for (12, 0), up to four more.
 # Each run's log and JSON report go to the cargo target directory's tmp/route-measure/. Needs what
 # route-hil needs. Built optimised for the same reason.
-# Exited non-zero on its last bench run, on
-# the_routed_reference_holds_still_against_the_microphones only: in one window the
-# reference's delay to one microphone was unread while the host's copy's was read, as the
-# tracker entry flex-chip-reference-unread-windows records. A failure of any other test,
-# or on a window more than one frame from the run's median, is a new reading.
+# Its last bench run failed the_routed_reference_holds_still_against_the_microphones
+# on one window in which the reference's delay to one microphone was unread while its
+# delay to the others was read; the test no longer counts such a window. A failure now
+# is a new reading.
 # The measuring tests' capturing half, and the step that places each play from the
 # host's clock, have not run on the board; route-reread ran the analysing half over
 # every kept run and reproduced each report.

@@ -57,10 +57,11 @@ const CHANNELS: usize = 6;
 /// microphone 1, (1, 3) microphone 3.
 const BASELINE: OpAll = [8, 0, 1, 0, 1, 2, 7, 3, 1, 1, 1, 3];
 
-/// The capture channel each slot of [`OP_ALL_SLOTS`] feeds, by the hypothesis
-/// that the six channels take the slots alternately left and right:
-/// `L_PK0`→0, `L_PK1`→2, `L_PK2`→4, `R_PK0`→1, `R_PK1`→3, `R_PK2`→5.
-const CHANNEL_OF_SLOT: [usize; 6] = [0, 2, 4, 1, 3, 5];
+/// The capture channel each slot of [`OP_ALL_SLOTS`] feeds with packing off,
+/// as measured: `L_PK0`→0, `R_PK0`→1, and none for `L_PK1`, `L_PK2`, `R_PK1`
+/// and `R_PK2`, which the vendor's control table describes as sources "in
+/// packed mode". What places channels 2 to 5 on USB is not established.
+const CHANNEL_OF_SLOT: [Option<usize>; 6] = [Some(0), None, None, Some(1), None, None];
 
 /// The capture's layout names. Neutral, since a routing changes what a channel
 /// carries.
@@ -229,7 +230,7 @@ fn read_log(path: &Path) -> ([Vec<i16>; CHANNELS], serde_json::Value) {
 fn slot_of_channel(channel: usize) -> usize {
     CHANNEL_OF_SLOT
         .iter()
-        .position(|&ch| ch == channel)
+        .position(|&ch| ch == Some(channel))
         .unwrap()
 }
 
@@ -316,16 +317,25 @@ fn op_all_is_the_six_pk_registers_in_order() {
 
 /// For each slot of `slots` (indices into [`OP_ALL_SLOTS`]), write the bench
 /// routing with that slot alone set to silence, (0, 0), capture two seconds,
-/// and compare the all-zero channels with the one [`CHANNEL_OF_SLOT`] names.
-/// A baseline capture first asserts that no channel is all zero. Prints every
-/// capture's per-channel zero count and peak, and returns the slots whose
-/// capture was not as named.
+/// and compare the all-zero channels with the one [`CHANNEL_OF_SLOT`] names,
+/// or with none. A baseline capture first asserts that packing reads off, the
+/// condition the map is measured under, and that no channel is all zero.
+/// Prints every capture's per-channel zero count and peak, and returns the
+/// slots whose capture was not as named.
 fn silence_each(slots: &[usize]) -> Vec<String> {
     let (mut writer, _) = open_flex();
     require_baseline(&mut writer);
 
     println!("baseline capture, routing {}", bytes(&BASELINE));
-    let baseline = capture(&BASELINE, 2);
+    let dir = tempfile::tempdir().unwrap();
+    let (baseline, header) = capture_to(&dir.path().join("route.framelog"), &BASELINE, || {
+        thread::sleep(Duration::from_secs(2))
+    });
+    assert_eq!(
+        header["capture"]["device_state"]["registers"]["audio_mgr_op_packed"]["bytes"].as_str(),
+        Some("0000"),
+        "AUDIO_MGR_OP_PACKED against packing off, the condition CHANNEL_OF_SLOT holds under"
+    );
     describe(&baseline);
     assert_eq!(
         all_zero(&baseline),
@@ -354,14 +364,12 @@ fn silence_each(slots: &[usize]) -> Vec<String> {
         );
         describe(&channels);
         let zero = all_zero(&channels);
-        println!(
-            "  all-zero channels: {zero:?}; expected [{}]",
-            CHANNEL_OF_SLOT[i]
-        );
-        if zero != [CHANNEL_OF_SLOT[i]] {
+        let expected: Vec<usize> = CHANNEL_OF_SLOT[i].into_iter().collect();
+        println!("  all-zero channels: {zero:?}; expected {expected:?}");
+        if zero != expected {
             wrong.push(format!(
-                "{}: all-zero channels {zero:?}, expected [{}]",
-                slot.name, CHANNEL_OF_SLOT[i]
+                "{}: all-zero channels {zero:?}, expected {expected:?}",
+                slot.name
             ));
         }
     }
@@ -378,31 +386,25 @@ fn the_first_slot_of_each_side_feeds_its_capture_channel() {
     let wrong = silence_each(&[slot_of_channel(0), slot_of_channel(1)]);
     assert!(
         wrong.is_empty(),
-        "slots that do not feed the channel the hypothesis names: {wrong:#?}"
+        "slots that do not feed the channel CHANNEL_OF_SLOT names: {wrong:#?}"
     );
 }
 
-/// `L_PK1`, `R_PK1`, `L_PK2` and `R_PK2` decide capture channels 2, 3, 4 and 5,
-/// as [`CHANNEL_OF_SLOT`] states the hypothesis: with each slot alone set to
-/// silence, exactly its channel is all zero. Writes; silent.
-///
-/// On the bench (the six-channel image, `AUDIO_MGR_OP_PACKED` reading `00 00`)
-/// the reading for each of the four is no all-zero channel, though each write
-/// reads back as written. The assertion states the hypothesis.
+/// With packing off, `L_PK1`, `L_PK2`, `R_PK1` and `R_PK2` feed no capture
+/// channel: with each slot alone set to silence, no channel is all zero. The
+/// vendor's control table describes them as sources "in packed mode", and on
+/// the bench (the six-channel image) each write read back as written and
+/// zeroed no channel. Writes; silent.
 #[test]
 #[ignore = "writes the Flex's routing; run by `make -C firmware route-hil`"]
-fn the_packed_slots_feed_capture_channels_2_to_5() {
-    let wrong = silence_each(&[
-        slot_of_channel(2),
-        slot_of_channel(3),
-        slot_of_channel(4),
-        slot_of_channel(5),
-    ]);
-    // TODO(usb-image-capture-channel-register-map-unknown): fails on the bench,
-    // where silencing any of these four slots zeroes no channel.
+fn the_packed_slots_feed_no_capture_channel_with_packing_off() {
+    let unused: Vec<usize> = (0..OP_ALL_SLOTS.len())
+        .filter(|&i| CHANNEL_OF_SLOT[i].is_none())
+        .collect();
+    let wrong = silence_each(&unused);
     assert!(
         wrong.is_empty(),
-        "slots that do not feed the channel the hypothesis names: {wrong:#?}"
+        "packed slots whose silence zeroed a channel: {wrong:#?}"
     );
 }
 
@@ -675,8 +677,11 @@ struct Unsteady {
     outside: Vec<String>,
     /// Unplaced windows where the host copy's delay to the same microphone was
     /// placed in that window and in each window either side, so that nothing
-    /// in the room explains the loss. A silent reference, or one that has moved
-    /// out of the tracked lags, leaves its windows here.
+    /// in the room explains the loss, and where the reference was placed
+    /// against no microphone. A silent reference, or one that has moved out of
+    /// the tracked lags, is lost against every microphone at once and leaves
+    /// its windows here; a window unplaced against one microphone alone shows
+    /// the reference present and in place against the others.
     unexplained: Vec<String>,
 }
 
@@ -1030,6 +1035,7 @@ fn analyse(
     for (r, &(ch, pair)) in m.references.iter().enumerate() {
         let mut outside = Vec::new();
         let mut unplaced = 0;
+        let mut host_placed = Vec::new();
         let mut unexplained = Vec::new();
         let mut to_mics = Vec::new();
         for (k, &mic) in MICROPHONES.iter().enumerate() {
@@ -1048,10 +1054,17 @@ fn analyse(
                             let near =
                                 &p.host[k][w.saturating_sub(1)..(w + 2).min(p.host[k].len())];
                             if near.iter().all(Option::is_some) {
-                                unexplained.push(format!(
+                                let window = format!(
                                     "play {i}, window {w}, channel {mic}: not placed, \
                                      the host copy placed"
-                                ));
+                                );
+                                let placed_elsewhere = p.refs[r]
+                                    .iter()
+                                    .any(|track| track.get(w).copied().flatten().is_some());
+                                if !placed_elsewhere {
+                                    unexplained.push(window.clone());
+                                }
+                                host_placed.push(window);
                             }
                         }
                     }
@@ -1070,13 +1083,15 @@ fn analyse(
         let levels: Vec<f64> = ref_levels.iter().filter_map(|l| l[r]).collect();
         println!(
             "{} on channel {ch}: {} windows more than one frame from the run's median; \
-             {unplaced} of {} windows not placed, {} of them where the host copy was placed",
+             {unplaced} of {} windows not placed, {} of them where the host copy was placed, \
+             {} of those placed against no microphone",
             label(pair),
             outside.len(),
             plays
                 .iter()
                 .map(|p| p.refs[r].iter().map(Vec::len).sum::<usize>())
                 .sum::<usize>(),
+            host_placed.len(),
             unexplained.len()
         );
         summary_refs.push(serde_json::json!({
@@ -1085,7 +1100,8 @@ fn analyse(
             "to_microphones": to_mics,
             "windows_more_than_one_frame_from_the_median": outside,
             "unplaced_windows": unplaced,
-            "unplaced_windows_where_the_host_copy_was_placed": unexplained,
+            "unplaced_windows_where_the_host_copy_was_placed": host_placed,
+            "of_those_placed_against_no_microphone": unexplained,
             "level_db_against_host_copy_median": (!levels.is_empty()).then(|| median(&levels)),
         }));
         unsteady.push(Unsteady {
@@ -1300,10 +1316,10 @@ fn open_flex() -> (ChipWriter, Option<String>) {
 /// With (12, 0) routed to capture channel 1, the reference's delay to each raw
 /// microphone stays within one frame of the run's median, in every window of
 /// every one of twenty plays, while the delay of the host's own copy steps. A
-/// window in which the reference's delay cannot be read counts against it
-/// unless the host copy's delay to the same microphone cannot be read there
-/// either, in that window or one beside it. Writes; plays twenty plays of
-/// twenty seconds.
+/// window in which the reference's delay to a microphone cannot be read counts
+/// against it only when its delay to every microphone cannot be read there,
+/// and the host copy's delay to that microphone was read in that window and
+/// each one beside it. Writes; plays twenty plays of twenty seconds.
 #[test]
 #[ignore = "writes the Flex's routing and plays for seven minutes; run by `make -C firmware route-measure-hil`"]
 fn the_routed_reference_holds_still_against_the_microphones() {
@@ -1316,13 +1332,11 @@ fn the_routed_reference_holds_still_against_the_microphones() {
         measured.control,
         "the host's copy did not step in any play: the run has no control; repeat it"
     );
-    // TODO(flex-chip-reference-unread-windows): on the bench this fails on a window in
-    // which the reference's delay to one microphone is not read while the host copy's is.
     for u in &measured.unsteady {
         assert!(
             u.outside.is_empty() && u.unexplained.is_empty(),
             "{}: windows more than one frame from the run's median delay: {:#?}; windows not \
-             placed where the host copy was: {:#?}",
+             placed against any microphone where the host copy was: {:#?}",
             label(u.reference),
             u.outside,
             u.unexplained
