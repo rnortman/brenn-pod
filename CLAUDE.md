@@ -2,9 +2,7 @@
 
 A Rust firmware platform for home-built smart-home devices, and the devices built on it. We're replacing what ESPHome provides (firmware-as-YAML on ESP32, OTA, discovery) with a real-code, single-language, testable ecosystem we fully control.
 
-**Two horizons:**
-- **Now:** bring up the Seeed reSpeaker Flex (XVF3800 mic array + XIAO ESP32-S3) as the first device — a voice node.
-- **Long-term:** a shared firmware base for a family of devices (a speaker+mic+mmWave pod, a no-speaker variant, a wide-angle-camera variant — list TBD), with a possible WASM runtime for sandboxed on-device plugins.
+brenn-pod is legacy. Its code is read to port from; the voice pipeline is built in brenn-voice.
 
 Product-grade code — write every line as if it ships. Full charter: `README.md`.
 
